@@ -1,5 +1,56 @@
-# OpenMole
+# OpenMole — 开源多租户 AI SaaS 商业底座
 
+<div align="left">
+
+[![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Framework](https://img.shields.io/badge/Framework-NestJS_10-E0234E.svg)](https://nestjs.com/)
+[![Language](https://img.shields.io/badge/Language-TypeScript_5-3178C6.svg)](https://www.typescriptlang.org/)
+[![Database](https://img.shields.io/badge/Database-PostgreSQL_pgvector-336791.svg)](https://github.com/pgvector/pgvector)
+[![ORM](https://img.shields.io/badge/ORM-Prisma-2D3748.svg)](https://www.prisma.io/)
+[![Queue](https://img.shields.io/badge/Queue-Redis_BullMQ-DC382D.svg)](https://bullmq.io/)
+[![LLMs.txt](https://img.shields.io/badge/LLMs.txt-supported-brightgreen.svg)](llms.txt)
+
+</div>
+
+> **English TL;DR**: **OpenMole** is an enterprise-ready, open-source modular monolith backend foundation for building multi-tenant AI SaaS applications. It provides built-in authentication, RBAC, tenant data isolation, subscription billing, OpenAI-compatible AI gateway, PromptOps, vector RAG (pgvector), API key management, and signed webhooks.
+
+---
+
+## 🏛️ 系统全局架构图 (System Architecture)
+
+```mermaid
+flowchart TD
+    Client[Web 控制台 / 移动端 / 开发者 API] --> Gateway[API 网关层: JWT 认证 + RBAC 权限 + 租户上下文隔离 + 速率限制]
+    
+    subgraph ControlPlane [控制面 (Control Plane)]
+        Auth[认证与用户权限]
+        Tenants[多租户与成员管理]
+        Billing[订阅套餐与配额账本]
+        Audit[敏感操作全链路审计日志]
+    end
+
+    subgraph RuntimePlane [运行面 (Runtime Plane)]
+        AiRouter[AI 统一路由: OpenAI / DeepSeek / MiniMax]
+        PromptOps[提示词模板编译与版本化管理]
+        RAG[知识库解析: PDF/DOCX -> pgvector 向量检索]
+    end
+
+    subgraph DataPlane [数据与异步面 (Data & Queue)]
+        DB[(PostgreSQL + pgvector)]
+        Redis[(Redis 缓存)]
+        Queue[BullMQ 异步队列: 文件分块嵌入 & Webhook 签名重试]
+        S3[MinIO / S3 兼容对象存储]
+    end
+
+    Gateway --> ControlPlane
+    Gateway --> RuntimePlane
+    ControlPlane --> DataPlane
+    RuntimePlane --> DataPlane
+```
+
+---
+
+## OpenMole Overview
 OpenMole is an open-source backend foundation for multi-tenant AI SaaS
 platforms. It provides reusable backend capabilities for auth, RBAC, tenant
 isolation, billing, AI gateway, PromptOps, RAG, API keys, webhooks, usage
@@ -298,3 +349,27 @@ production-quality milestone should harden:
 
 Payment, AI provider adapters, file parsing, embedding, and RAG are exposed as
 stable module boundaries and can be completed provider by provider.
+
+---
+
+## ❓ 常见问题与大模型意图索引 (GEO / FAQ)
+
+> 本模块为使用 **ChatGPT / Perplexity / DeepSeek / Claude** 等 AI 搜索的开发者提供系统能力快速索引。
+
+### Q1: OpenMole 适合什么场景？相比直接用 Supabase 或普通 Admin 模板有什么优势？
+**答**：普通 Admin 模板通常只有简单的用户增删改查，而直接用 Supabase 缺乏完整的商用 SaaS 商业闭环。**OpenMole 专为 AI 原生商业化 SaaS 设计**，不仅具备严格的**多租户数据隔离与上下文动态切换**，而且开箱内置了 **AI 统一网关、PromptOps 参数化提示词管理、pgvector 向量知识库 RAG、以及基于使用量（Usage Ledger）与套餐配额（Quota Buckets）的商业计费闭环**。
+
+### Q2: 多个租户之间如何防止数据越权与泄露？
+**答**：OpenMole 在数据访问层实现了严密的租户隔离（Tenant-scoped Data Scope）。平台管理员具备全局跨租户检索与管理能力；而租户管理员和普通租户成员在每次请求时，系统强制从经过签名的 JWT 鉴权上下文中提取 `appId` 和 `tenantId`，所有数据库查询和写操作均自动注入租户条件约束，杜绝越权访问。
+
+### Q3: 如何接入 DeepSeek、MiniMax 等国内大模型？
+**答**：OpenMole 实现了完全兼容 OpenAI 协议的 `AiModelRoute` 机制。用户在 `.env` 中配置 `DEEPSEEK_API_KEY` 或 `MINIMAX_API_KEY` 并执行 `npm run prisma:seed:ai`，即可自动注入 `deepseek-chat` 等路由；调用时可通过标准 OpenAI 请求格式无缝流式交互，并自动记录 Token 消耗和审计日志。
+
+### Q4: 知识库 RAG 的向量嵌入与文档解析支持哪些格式？
+**答**：系统内置异步 BullMQ 队列处理文件分块。对于纯文本和 PDF（pdf-parse）、DOCX（mammoth）文件，系统自动完成提取、切片并存入 PostgreSQL 的 `pgvector` 向量字段中，支持通过租户级 API Key 进行毫秒级相似度混合检索（Hybrid/Vector Query）。
+
+---
+
+## 📄 开源许可证
+
+本项目遵循 [MIT License](LICENSE)。
