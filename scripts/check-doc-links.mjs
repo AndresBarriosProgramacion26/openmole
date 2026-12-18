@@ -64,6 +64,41 @@ function insideRepository(path) {
   return fromRoot !== '..' && !fromRoot.startsWith(`..${sep}`) && !isAbsolute(fromRoot);
 }
 
+// Keep the scanner local and dependency-free: a Markdown label is followed
+// by a destination, an optional title and the closing link delimiter.
+function* inlineTargets(line) {
+  const opening = /!?\[[^\]]+\]\(\s*/g;
+  for (let match; (match = opening.exec(line));) {
+    let cursor = opening.lastIndex;
+    let target = '';
+    if (line[cursor] === '<') {
+      const end = line.indexOf('>', cursor + 1);
+      if (end === -1) continue;
+      target = line.slice(cursor + 1, end);
+      cursor = end + 1;
+    } else {
+      let depth = 0;
+      while (cursor < line.length && !/\s/.test(line[cursor])) {
+        const char = line[cursor];
+        if (char === '\\' && /[()\\]/.test(line[cursor + 1] ?? '')) {
+          target += line[cursor + 1];
+          cursor += 2;
+          continue;
+        }
+        if (char === '(') depth++;
+        if (char === ')' && depth-- === 0) break;
+        target += char;
+        cursor++;
+      }
+      if (depth > 0) continue;
+    }
+    const close = /^(?:\s+(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\((?:\\.|[^()\\])*\)))?\s*\)/.exec(line.slice(cursor));
+    if (!close) continue;
+    opening.lastIndex = cursor + close[0].length;
+    if (target) yield target;
+  }
+}
+
 for (const file of files) {
   const source = resolve(root, file);
   if (!existsSync(source) || !insideRepository(realpathSync(source))) {
@@ -71,11 +106,9 @@ for (const file of files) {
     continue;
   }
   for (const { line, number } of markdownLines(readFileSync(source, 'utf8'))) {
-    const links = /!?\[[^\]]+\]\(\s*(?:<([^>]+)>|([^\s)]+))(?:\s+[^)]*)?\s*\)/g;
     const definition = /^ {0,3}\[[^\]^][^\]]*\]:\s*(?:<([^>]+)>|(\S+))/.exec(line);
-    const matches = definition ? [definition] : line.matchAll(links);
-    for (const match of matches) {
-      const target = match[1] ?? match[2];
+    const targets = definition ? [definition[1] ?? definition[2]] : inlineTargets(line);
+    for (const target of targets) {
       if (/^(?:[a-z][a-z\d+.-]*:|\/)/i.test(target)) continue;
       const hash = target.indexOf('#');
       const filePart = hash < 0 ? target : target.slice(0, hash);

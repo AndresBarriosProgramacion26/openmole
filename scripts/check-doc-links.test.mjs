@@ -18,6 +18,7 @@ function fixture(t, content) {
   writeFileSync(join(cwd, 'README.md'), content);
   writeFileSync(join(cwd, 'docs', 'A # guide.md'), '# Getting Started\n');
   writeFileSync(join(cwd, 'untracked.md'), '[Ignored](missing.md)\n');
+  writeFileSync(join(cwd, 'docs', 'Guide(v2).md'), '# Overview\n');
   git('add', 'README.md', 'docs');
   return spawnSync(process.execPath, [checker], { cwd, encoding: 'utf8' });
 }
@@ -38,7 +39,7 @@ test('checks encoded paths and anchors without fetching URLs or reading fenced l
     '~~~',
   ].join('\n'));
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /2 tracked files/);
+  assert.match(result.stdout, /3 tracked files/);
 });
 
 test('reports a missing path, a missing anchor, and a reference definition with lines', (t) => {
@@ -51,4 +52,14 @@ test('reports a missing path, a missing anchor, and a reference definition with 
   assert.match(result.stderr, /README\.md:1: missing local link target/);
   assert.match(result.stderr, /README\.md:2: missing Markdown anchor/);
   assert.match(result.stderr, /README\.md:3: missing local link target/);
+});
+
+test('checks balanced, escaped and titled inline destinations without prefix errors', (t) => {
+  const result = fixture(t, [
+    '[Balanced](docs/Guide(v2).md#overview)',
+    String.raw`[Escaped](docs/Guide\(v2\).md#overview)`,
+    '[Titled](docs/Guide(v2).md#overview "Guide (second edition)") [Missing](docs/Guide(v3).md)',
+  ].join('\n'));
+  assert.equal(result.status, 1);
+  assert.equal(result.stderr.trim(), 'README.md:3: missing local link target "docs/Guide(v3).md"');
 });
