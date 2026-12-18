@@ -34,6 +34,21 @@ function decode(value) {
   }
 }
 
+// Project heading text for anchor comparison; this is not an HTML renderer.
+function headingText(source) {
+  const segments = [];
+  let cursor = 0;
+  while (cursor < source.length) {
+    const start = source.indexOf('<', cursor);
+    const end = start === -1 ? -1 : source.indexOf('>', start + 1);
+    if (end === -1) break;
+    segments.push(source.slice(cursor, start));
+    cursor = end + 1;
+  }
+  segments.push(source.slice(cursor));
+  return segments.join('');
+}
+
 function headingAnchors(path) {
   if (!headingCache.has(path)) {
     const result = new Set();
@@ -44,9 +59,8 @@ function headingAnchors(path) {
       }
       const heading = /^ {0,3}#{1,6}\s+(.+?)\s*#*\s*$/.exec(line);
       if (!heading) continue;
-      const slug = heading[1]
-        .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-        .replace(/<[^>]*>/g, '')
+      const labelText = heading[1].replace(/\[([^\]]+)\]\([^)]*\)/g, '$1');
+      const slug = headingText(labelText)
         .toLowerCase()
         .replace(/[^\p{L}\p{N}\p{M}_\s-]/gu, '')
         .replace(/\s/g, '-');

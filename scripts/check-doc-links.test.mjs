@@ -63,3 +63,15 @@ test('checks balanced, escaped and titled inline destinations without prefix err
   assert.equal(result.status, 1);
   assert.equal(result.stderr.trim(), 'README.md:3: missing local link target "docs/Guide(v3).md"');
 });
+
+test('recognizes slugs from formatted headings and ordinary angle text', (t) => {
+  const result = fixture(t, [
+    '# Start <em>Here</em> <strong>Today</strong>',
+    '# Updates <em>and</em> 3 < 4',
+    '[Start](#start-here-today)',
+    '[Updates](#updates-and-3--4)',
+    '[Wrong](#start-emhereem-today)',
+  ].join('\n'));
+  assert.equal(result.status, 1);
+  assert.equal(result.stderr.trim(), 'README.md:5: missing Markdown anchor "#start-emhereem-today"');
+});
